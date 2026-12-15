@@ -116,6 +116,7 @@ main:focus { outline: none; }
   cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s, transform .2s;
 }
 .btn .ico { width: 1.2em; height: 1.2em; }
+.ico:has(use[href="#i-chat"]) { width: 1.3em; height: 1.3em; }
 .btn--primario { background: var(--tiffany); color: var(--tinta); box-shadow: 0 12px 26px -14px rgba(10, 150, 146, .95); }
 .btn--primario:hover { background: var(--tiffany-hover); }
 .btn--contorno { border-color: var(--petroleo); color: var(--petroleo); background: transparent; }
