@@ -1,169 +1,263 @@
-/* Alvor Odontologia Estética · site demonstrativo criado pela Kromus Marketing
-   JavaScript leve, sem dependências. O conteúdo funciona inteiro sem este arquivo. */
+/* Serena Odontologia. Site demonstrativo criado pela Kromus Marketing.
+   JavaScript puro, sem dependências. Tudo aqui é melhoria: sem ele o site continua legível e os links funcionam. */
 (function () {
   'use strict';
 
   var doc = document;
   var raiz = doc.documentElement;
-  var poucoMovimento = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var ZAP = 'https://wa.me/5513900000000';
+  var CLINICA = 'Serena Odontologia';
+  var MSG_PADRAO = 'Olá! Quero agendar uma avaliação na ' + CLINICA + '.';
 
-  /* 1. Cabeçalho: ganha fundo assim que a página rola */
-  var topo = doc.querySelector('[data-topo]');
-  if (topo) {
-    var estado = null;
-    var atualizarTopo = function () {
-      var solido = (window.pageYOffset || raiz.scrollTop || 0) > 40;
-      if (solido !== estado) {
-        topo.classList.toggle('is-solido', solido);
-        estado = solido;
-      }
-    };
-    atualizarTopo();
-    window.addEventListener('scroll', atualizarTopo, { passive: true });
-    window.addEventListener('load', atualizarTopo);
+  function um(sel, ctx) { return (ctx || doc).querySelector(sel); }
+  function todos(sel, ctx) { return Array.prototype.slice.call((ctx || doc).querySelectorAll(sel)); }
+  function linkZap(msg) { return ZAP + '?text=' + encodeURIComponent(msg); }
+  function prefere(consulta) { return !!(window.matchMedia && window.matchMedia(consulta).matches); }
+
+  var poucoMovimento = prefere('(prefers-reduced-motion: reduce)');
+  var temObservador = 'IntersectionObserver' in window;
+
+  /* 1. Links de WhatsApp já com a mensagem pronta */
+  todos('a[data-zap]').forEach(function (a) {
+    a.href = linkZap(a.getAttribute('data-zap') || MSG_PADRAO);
+  });
+
+  /* 2. Topo: sombra ao rolar e menu do celular */
+  var topo = um('.topo');
+  var nav = um('#nav');
+  var botaoMenu = um('.menu-botao');
+
+  function aoRolar() {
+    if (topo) { topo.classList.toggle('rolou', window.scrollY > 12); }
+  }
+  aoRolar();
+  window.addEventListener('scroll', aoRolar, { passive: true });
+
+  function menuAberto() {
+    return !!botaoMenu && botaoMenu.getAttribute('aria-expanded') === 'true';
   }
 
-  /* 2. Menu em tela cheia (telas menores) */
-  var menu = doc.getElementById('menu');
-  var botaoAbrir = doc.querySelector('[data-menu-abrir]');
-  var botaoFechar = doc.querySelector('[data-menu-fechar]');
-
-  if (menu && botaoAbrir && botaoFechar) {
-    var espera = null;
-
-    var abrirMenu = function () {
-      window.clearTimeout(espera);
-      menu.hidden = false;
-      void menu.offsetWidth;
-      menu.classList.add('is-open');
-      raiz.classList.add('menu-aberto');
-      botaoAbrir.setAttribute('aria-expanded', 'true');
-      botaoFechar.focus();
-    };
-
-    var fecharMenu = function (devolverFoco) {
-      if (menu.hidden) { return; }
-      menu.classList.remove('is-open');
-      raiz.classList.remove('menu-aberto');
-      botaoAbrir.setAttribute('aria-expanded', 'false');
-      espera = window.setTimeout(function () { menu.hidden = true; }, poucoMovimento ? 0 : 360);
-      if (devolverFoco) { botaoAbrir.focus(); }
-    };
-
-    botaoAbrir.addEventListener('click', abrirMenu);
-    botaoFechar.addEventListener('click', function () { fecharMenu(true); });
-
-    menu.addEventListener('click', function (evento) {
-      var alvo = evento.target;
-      if (alvo && alvo.closest && alvo.closest('a[href^="#"]')) { fecharMenu(false); }
-    });
-
-    doc.addEventListener('keydown', function (evento) {
-      if (menu.hidden) { return; }
-      if (evento.key === 'Escape') {
-        fecharMenu(true);
-        return;
+  function menu(abrir, devolverFoco) {
+    if (!botaoMenu || !nav) { return; }
+    nav.classList.toggle('aberto', abrir);
+    raiz.classList.toggle('menu-aberto', abrir);
+    botaoMenu.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    var rotulo = um('.sr', botaoMenu);
+    if (rotulo) { rotulo.textContent = abrir ? 'Fechar menu' : 'Abrir menu'; }
+    if (abrir) {
+      /* O foco vai para o primeiro link, sem rolar a página. Se o menu ainda não estiver visível, tenta de novo logo depois. */
+      var primeiro = um('a', nav);
+      void nav.offsetHeight;
+      if (primeiro) {
+        primeiro.focus({ preventScroll: true });
+        if (doc.activeElement !== primeiro) {
+          window.setTimeout(function () {
+            if (menuAberto()) { primeiro.focus({ preventScroll: true }); }
+          }, 80);
+        }
       }
-      if (evento.key !== 'Tab') { return; }
-      var itens = menu.querySelectorAll('a[href], button:not([disabled])');
-      if (!itens.length) { return; }
-      var primeiro = itens[0];
-      var ultimo = itens[itens.length - 1];
-      if (evento.shiftKey && doc.activeElement === primeiro) {
-        evento.preventDefault();
-        ultimo.focus();
-      } else if (!evento.shiftKey && doc.activeElement === ultimo) {
-        evento.preventDefault();
-        primeiro.focus();
-      }
-    });
-
-    if (window.matchMedia) {
-      var telaLarga = window.matchMedia('(min-width: 1100px)');
-      var aoMudarLargura = function (consulta) { if (consulta.matches) { fecharMenu(false); } };
-      if (telaLarga.addEventListener) {
-        telaLarga.addEventListener('change', aoMudarLargura);
-      } else if (telaLarga.addListener) {
-        telaLarga.addListener(aoMudarLargura);
-      }
+    } else if (devolverFoco) {
+      botaoMenu.focus();
     }
   }
 
-  /* 3. Entrada suave dos blocos. Só esconde algo quando há como mostrar de volta. */
-  var blocos = doc.querySelectorAll('[data-rev]');
-  if (blocos.length && !poucoMovimento && 'IntersectionObserver' in window) {
-    var observador = new IntersectionObserver(function (entradas) {
-      entradas.forEach(function (entrada) {
-        if (entrada.isIntersecting) {
-          entrada.target.classList.add('is-in');
-          observador.unobserve(entrada.target);
-        }
+  if (botaoMenu && nav) {
+    botaoMenu.addEventListener('click', function () { menu(!menuAberto(), false); });
+    nav.addEventListener('click', function (ev) {
+      if (ev.target.closest && ev.target.closest('a')) { menu(false, false); }
+    });
+    doc.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && menuAberto()) { menu(false, true); }
+    });
+    doc.addEventListener('click', function (ev) {
+      if (menuAberto() && topo && !topo.contains(ev.target)) { menu(false, false); }
+    });
+    /* Pelo teclado: se o foco sair do topo, o menu fecha, para não cobrir o conteúdo que recebeu o foco */
+    doc.addEventListener('focusin', function (ev) {
+      if (menuAberto() && topo && !topo.contains(ev.target)) { menu(false, false); }
+    });
+    if (window.matchMedia) {
+      var largo = window.matchMedia('(min-width: 1200px)');
+      var aoMudar = function (m) { if (m.matches && menuAberto()) { menu(false, false); } };
+      if (largo.addEventListener) { largo.addEventListener('change', aoMudar); }
+      else if (largo.addListener) { largo.addListener(aoMudar); }
+    }
+  }
+
+  /* 3. Marca no menu a seção que está na tela */
+  var linksMenu = todos('.nav__lista a[href^="#"]');
+  if (linksMenu.length && temObservador) {
+    var linkPorId = {};
+    linksMenu.forEach(function (a) { linkPorId[a.getAttribute('href').slice(1)] = a; });
+    var espia = new IntersectionObserver(function (entradas) {
+      entradas.forEach(function (en) {
+        if (!en.isIntersecting) { return; }
+        linksMenu.forEach(function (a) { a.removeAttribute('aria-current'); });
+        var ativo = linkPorId[en.target.id];
+        if (ativo) { ativo.setAttribute('aria-current', 'true'); }
       });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    todos('main > section').forEach(function (secao) { espia.observe(secao); });
+  }
 
-    raiz.classList.add('rev-on');
-    Array.prototype.forEach.call(blocos, function (bloco) { observador.observe(bloco); });
+  /* 4. Formulário que monta a mensagem do WhatsApp */
+  var form = um('#form-agendar');
+  if (form) {
+    var previa = um('#previa-msg', form);
+    var campoTexto = um('#f-text', form);
+    var avisoSabado = um('#aviso-sabado', form);
+    var avisoUrgencia = um('#aviso-urgencia', form);
+    var periodos = todos('input[name="periodo"]', form);
 
-    /* Rede de segurança: se algo impedir o observador, tudo aparece. */
-    window.addEventListener('load', function () {
-      window.setTimeout(function () {
-        Array.prototype.forEach.call(blocos, function (bloco) {
-          var caixa = bloco.getBoundingClientRect();
-          if (caixa.top < window.innerHeight && caixa.bottom > 0) { bloco.classList.add('is-in'); }
-        });
-      }, 1200);
+    var marcado = function (nome) { return um('input[name="' + nome + '"]:checked', form); };
+    var limpa = function (valor, max) { return String(valor || '').replace(/\s+/g, ' ').trim().slice(0, max); };
+
+    var ajusta = function () {
+      var dia = marcado('dia');
+      var trat = marcado('tratamento');
+      var sabado = !!dia && dia.value === 'Sábado';
+      periodos.forEach(function (p) {
+        var bloqueia = sabado && p.hasAttribute('data-fora-sabado');
+        if (bloqueia && p.checked) { p.checked = false; }
+        p.disabled = bloqueia;
+      });
+      if (avisoSabado) { avisoSabado.hidden = !sabado; }
+      if (avisoUrgencia) { avisoUrgencia.hidden = !(trat && trat.value === 'Dor ou urgência'); }
+    };
+
+    var montaMensagem = function () {
+      var partes = [];
+      var nome = limpa(form.elements.nome.value, 60);
+      var plano = limpa(form.elements.plano.value, 40);
+      var trat = marcado('tratamento');
+      var dia = marcado('dia');
+      var periodo = marcado('periodo');
+
+      partes.push(nome ? 'Olá! Meu nome é ' + nome + '.' : 'Olá!');
+      partes.push((trat ? trat.getAttribute('data-frase') : 'Quero agendar uma avaliação') + ' na ' + CLINICA + '.');
+      if (dia && periodo) {
+        partes.push('Tenho preferência ' + dia.getAttribute('data-frase') + ', ' + periodo.getAttribute('data-frase') + '.');
+      } else if (dia) {
+        partes.push('Tenho preferência ' + dia.getAttribute('data-frase') + '.');
+      } else if (periodo) {
+        partes.push('Tenho preferência ' + periodo.getAttribute('data-so') + '.');
+      }
+      if (plano) { partes.push('Meu convênio é ' + plano + '.'); }
+      if (form.elements.primeira.checked) { partes.push('É a minha primeira vez na clínica.'); }
+      return partes.join(' ');
+    };
+
+    var atualiza = function () {
+      ajusta();
+      var msg = montaMensagem();
+      if (previa && previa.textContent !== msg) { previa.textContent = msg; }
+      if (campoTexto) { campoTexto.value = msg; }
+      return msg;
+    };
+
+    form.addEventListener('input', atualiza);
+    form.addEventListener('change', atualiza);
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var url = linkZap(atualiza() || MSG_PADRAO);
+      form.setAttribute('data-ultimo-link', url);
+      /* Nada é enviado por este site: só abrimos o WhatsApp com o texto pronto para a pessoa confirmar. */
+      try { window.open(url, '_blank', 'noopener'); } catch (erro) { window.location.href = url; }
+    });
+    atualiza();
+  }
+
+  /* 5. Galeria: foto ampliada em <dialog> */
+  var quadro = um('#ampliar');
+  var fotos = todos('[data-ampliar]');
+  if (quadro && fotos.length && typeof quadro.showModal === 'function') {
+    var fotoGrande = um('img', quadro);
+    var legenda = um('figcaption', quadro);
+    var atual = 0;
+    var origem = null;
+
+    var mostra = function (indice) {
+      atual = (indice + fotos.length) % fotos.length;
+      var link = fotos[atual];
+      var mini = um('img', link);
+      fotoGrande.src = link.getAttribute('href');
+      fotoGrande.alt = mini ? mini.alt : '';
+      legenda.textContent = link.getAttribute('data-legenda') + ' (' + (atual + 1) + ' de ' + fotos.length + ')';
+    };
+
+    fotos.forEach(function (link, indice) {
+      link.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        origem = link;
+        mostra(indice);
+        quadro.showModal();
+      });
+    });
+    quadro.addEventListener('click', function (ev) {
+      var passo = ev.target.closest('[data-passo]');
+      if (passo) { mostra(atual + Number(passo.getAttribute('data-passo'))); return; }
+      if (ev.target.closest('[data-fechar]') || !ev.target.closest('img, figcaption')) { quadro.close(); }
+    });
+    quadro.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowLeft') { mostra(atual - 1); }
+      if (ev.key === 'ArrowRight') { mostra(atual + 1); }
+    });
+    quadro.addEventListener('close', function () {
+      if (origem) { origem.focus(); origem = null; }
     });
   }
 
-  /* 4. Marca no menu a seção que está na tela */
-  var elos = doc.querySelectorAll('.nav a[href^="#"]');
-  if (elos.length && 'IntersectionObserver' in window) {
-    var porId = {};
-    Array.prototype.forEach.call(elos, function (elo) {
-      porId[elo.getAttribute('href').slice(1)] = elo;
-    });
+  /* 6. Botão flutuante do celular: some quando já existe um botão de agendar na tela */
+  var flutuante = um('.flutuante');
+  if (flutuante && !temObservador) { flutuante.classList.remove('oculto'); }
+  if (flutuante && temObservador) {
+    var naTela = [];
     var vigia = new IntersectionObserver(function (entradas) {
-      entradas.forEach(function (entrada) {
-        var elo = porId[entrada.target.id];
-        if (!elo) { return; }
-        if (entrada.isIntersecting) {
-          elo.setAttribute('aria-current', 'true');
-        } else {
-          elo.removeAttribute('aria-current');
-        }
+      entradas.forEach(function (en) {
+        var i = naTela.indexOf(en.target);
+        if (en.isIntersecting && i === -1) { naTela.push(en.target); }
+        if (!en.isIntersecting && i !== -1) { naTela.splice(i, 1); }
       });
-    }, { rootMargin: '-45% 0px -54% 0px' });
-    Object.keys(porId).forEach(function (id) {
-      var secao = doc.getElementById(id);
-      if (secao) { vigia.observe(secao); }
+      flutuante.classList.toggle('oculto', naTela.length > 0);
+    });
+    [um('.hero__acoes .btn--primario'), um('#agendar'), um('.rodape__chamada')].forEach(function (alvo) {
+      if (alvo) { vigia.observe(alvo); }
     });
   }
 
-  /* 5. Agendamento: monta a mensagem que abre pronta no WhatsApp.
-        Nada é enviado por este site: a pessoa revisa e envia no próprio aplicativo.
-        O envio continua sendo o do próprio formulário (GET em nova aba), só com o texto ajustado. */
-  var formulario = doc.getElementById('form-agendar');
-  var campoTexto = doc.getElementById('f-texto');
-  if (formulario && campoTexto) {
-    formulario.addEventListener('submit', function () {
-      var campoNome = doc.getElementById('f-nome');
-      var campoInteresse = doc.getElementById('f-interesse');
-      var nome = campoNome ? (campoNome.value || '').replace(/\s+/g, ' ').trim() : '';
-      var interesse = campoInteresse ? campoInteresse.value : '';
-      var opcoes = formulario.querySelectorAll('input[name="periodo"]');
-      var periodo = formulario.querySelector('input[name="periodo"]:checked');
-      var partes = ['Olá!'];
-      if (nome) { partes.push('Meu nome é ' + nome + '.'); }
-      partes.push('Gostaria de agendar uma avaliação na Alvor.');
-      if (interesse) { partes.push('Interesse: ' + interesse + '.'); }
-      if (periodo) { partes.push('Período de preferência: ' + periodo.value + '.'); }
-      campoTexto.value = partes.join(' ');
-
-      /* O período já está no texto: sai do envio para o endereço ficar limpo. */
-      Array.prototype.forEach.call(opcoes, function (opcao) { opcao.disabled = true; });
-      window.setTimeout(function () {
-        Array.prototype.forEach.call(opcoes, function (opcao) { opcao.disabled = false; });
-      }, 0);
+  /* 7. Dúvidas: uma resposta aberta por vez, também em navegadores sem <details name> */
+  var duvidas = todos('.faq details');
+  if (duvidas.length && !('name' in doc.createElement('details'))) {
+    duvidas.forEach(function (item) {
+      item.addEventListener('toggle', function () {
+        if (!item.open) { return; }
+        duvidas.forEach(function (outro) { if (outro !== item) { outro.open = false; } });
+      });
     });
+  }
+
+  /* 8. Entrada suave dos blocos, só para quem não pediu menos movimento */
+  var blocos = todos('[data-revelar]');
+  if (blocos.length && temObservador && !poucoMovimento) {
+    raiz.classList.add('anima');
+    var revela = new IntersectionObserver(function (entradas) {
+      var ordem = 0;
+      entradas.forEach(function (en) {
+        var el = en.target;
+        var ficouParaTras = en.boundingClientRect.bottom < 0;
+        if (!en.isIntersecting && !ficouParaTras) { return; }
+        revela.unobserve(el);
+        if (en.isIntersecting) {
+          el.style.transitionDelay = (Math.min(ordem, 4) * 80) + 'ms';
+          ordem += 1;
+        }
+        el.classList.add('visto');
+        window.setTimeout(function () {
+          el.style.transitionDelay = '';
+          el.removeAttribute('data-revelar');
+        }, 1400);
+      });
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
+    blocos.forEach(function (el) { revela.observe(el); });
   }
 })();
